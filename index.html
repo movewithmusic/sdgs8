@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>SDGs 雲端互動小學堂</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+  <style>
+    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; -webkit-tap-highlight-color: transparent; }
+    .animate-in { animation: fadeIn 0.3s ease-out forwards; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    .cloud-word { transition: all 0.5s ease; cursor: default; display: inline-block; }
+    .cloud-word:hover { transform: scale(1.1); }
+    /* 自訂卷軸 */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <div class="max-w-md mx-auto bg-white min-h-screen shadow-lg relative flex flex-col w-full h-screen overflow-hidden">
+    
+    <div id="error-toast" class="hidden absolute top-10 left-1/2 -translate-x-1/2 w-[90%] max-w-sm bg-red-600 text-white px-6 py-4 rounded-xl shadow-2xl font-bold flex items-center gap-3 z-50 transition-opacity duration-300">
+      <i data-lucide="alert-circle" class="w-6 h-6 shrink-0"></i>
+      <span id="error-msg">錯誤訊息</span>
+    </div>
+
+    <div id="top-bar" class="hidden bg-slate-900 text-white p-3 flex justify-between items-center z-20 shadow-md w-full shrink-0">
+      <div class="flex items-center gap-2">
+        <i id="top-icon" data-lucide="users" class="w-5 h-5 text-yellow-400"></i>
+        <span id="top-role-text" class="font-bold text-sm">身分</span>
+        <span id="top-room-code" class="ml-2 px-2 py-0.5 bg-white/20 rounded text-xs font-mono tracking-widest"></span>
+      </div>
+      <div class="flex gap-2">
+        <span id="conn-status" class="flex items-center gap-1 text-xs text-green-400 font-bold hidden"><i data-lucide="wifi" class="w-3 h-3"></i> 已連線</span>
+        <button id="btn-restart" class="hidden text-xs bg-red-600/90 px-3 py-1 rounded hover:bg-red-500 font-bold active:scale-95 transition-all">離開</button>
+      </div>
+    </div>
+
+    <div id="screen-loading" class="flex-1 flex flex-col items-center justify-center bg-slate-50 z-50">
+      <div class="animate-spin rounded-full h-12 w-12 border-4 border-indigo-600 border-t-transparent mb-4"></div>
+      <p id="loading-text" class="text-indigo-600 font-bold">系統連線中...</p>
+    </div>
+
+    <div id="screen-home" class="hidden flex-1 w-full bg-white p-8 flex-col items-center justify-center text-center overflow-y-auto pb-20">
+      <i data-lucide="trophy" class="w-24 h-24 text-yellow-500 mb-6 drop-shadow-md mx-auto block"></i>
+      <h1 class="text-4xl font-black text-slate-800 mb-2 tracking-tight">SDGs 小學堂</h1>
+      <p class="text-slate-500 font-medium mb-10">免設定・即時互動挑戰賽</p>
+      
+      <div class="w-full space-y-6">
+        <div class="bg-slate-50 p-6 rounded-3xl border-2 border-slate-100 shadow-sm relative">
+           <div class="absolute -top-4 left-1/2 -translate-x-1/2 bg-white px-4 py-1 text-sm font-bold text-slate-500 border border-slate-200 rounded-full shadow-sm flex items-center gap-1">
+             <i data-lucide="smartphone" class="w-4 h-4"></i> 學生加入
+           </div>
+           <div class="flex flex-col gap-3 mt-3">
+             <div class="relative">
+               <i data-lucide="key-round" class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 w-6 h-6"></i>
+               <input id="input-room-code" type="text" placeholder="輸入 4 碼房號" maxlength="4" class="w-full text-center text-3xl font-black tracking-[0.5em] py-4 pl-12 rounded-xl border-2 border-slate-300 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 outline-none transition-all uppercase">
+             </div>
+             <button id="btn-join-room" class="w-full py-4 rounded-xl font-black text-xl text-white shadow-lg transition-all bg-slate-300 cursor-not-allowed" disabled>進入教室</button>
+           </div>
+        </div>
+
+        <div class="relative flex items-center py-2">
+          <div class="flex-grow border-t border-slate-200"></div>
+          <span class="flex-shrink-0 mx-4 text-slate-400 text-sm font-bold">或者</span>
+          <div class="flex-grow border-t border-slate-200"></div>
+        </div>
+
+        <button id="btn-create-room" class="w-full bg-slate-800 text-white font-bold py-5 rounded-2xl shadow-lg hover:bg-slate-700 active:scale-95 transition-all flex items-center justify-center gap-3 text-lg">
+          <i data-lucide="monitor-play" class="w-6 h-6"></i> 建立新遊戲 (老師)
+        </button>
+      </div>
+    </div>
+
+    <div id="screen-select-group" class="hidden flex-1 flex-col bg-gradient-to-br from-indigo-50 to-blue-100">
+      <div class="flex-1 flex flex-col items-center justify-center p-6">
+         <div class="bg-white p-8 rounded-3xl shadow-xl w-full max-w-sm text-center">
+           <h2 class="text-2xl font-black text-slate-800 mb-6">請選擇你們的組別</h2>
+           <div id="group-buttons-container" class="grid grid-cols-2 gap-4">
+              <!-- 動態生成按鈕 -->
+           </div>
+         </div>
+      </div>
+    </div>
+
+    <div id="screen-waiting" class="hidden flex-1 flex-col overflow-y-auto">
+       <div id="waiting-manager" class="hidden flex-1 flex-col items-center justify-center p-6 bg-slate-50 relative pb-20">
+          <div class="bg-white p-6 rounded-3xl shadow-xl w-full text-center flex flex-col items-center">
+            
+            <h2 class="text-2xl font-black text-indigo-700 mb-4 flex items-center justify-center gap-2">
+              <i data-lucide="qr-code" class="w-8 h-8"></i> 請學生掃碼加入
+            </h2>
+            
+            <div class="p-3 bg-white rounded-2xl shadow-sm border-4 border-slate-100 mb-6 inline-block">
+              <img id="waiting-qrcode" src="" alt="QR Code" class="w-48 h-48 mx-auto" />
+            </div>
+
+            <div class="relative flex items-center py-2 w-full mb-4">
+              <div class="flex-grow border-t border-slate-200"></div>
+              <span class="flex-shrink-0 mx-4 text-slate-400 text-sm font-bold">無法掃碼？請輸入房號</span>
+              <div class="flex-grow border-t border-slate-200"></div>
+            </div>
+
+            <div class="mb-6 w-full">
+              <div id="waiting-room-code-display" class="text-5xl font-black text-indigo-600 tracking-[0.3em] font-mono bg-indigo-50 py-3 rounded-xl border border-indigo-100"></div>
+            </div>
+
+            <div class="w-full">
+              <h3 id="waiting-status-text" class="font-bold text-slate-700 mb-3 text-left">連線狀況 (0/4 組)</h3>
+              <div id="waiting-groups-grid" class="grid grid-cols-2 gap-3 mb-6">
+                <!-- 動態生成狀態 -->
+              </div>
+            </div>
+            <button id="btn-start-game" class="w-full bg-indigo-600 text-white text-xl font-black py-4 rounded-xl shadow-lg hover:bg-indigo-700 active:scale-95 transition-all">正式開始遊戲</button>
+          </div>
+       </div>
+
+       <div id="waiting-student" class="hidden flex-1 flex-col items-center justify-center p-6 text-center bg-gradient-to-br from-indigo-50 to-blue-50">
+          <div class="bg-white p-8 rounded-3xl shadow-xl w-full max-w-sm relative">
+            <div class="w-24 h-24 mx-auto bg-green-100 rounded-full flex items-center justify-center mb-6 shadow-inner border-4 border-green-50">
+              <i data-lucide="check-circle-2" class="w-12 h-12 text-green-500"></i>
+            </div>
+            <h2 class="text-2xl font-black text-slate-800 mb-2">加入成功！</h2>
+            <p class="text-indigo-600 font-bold text-lg mb-8">你們是 第 <span id="waiting-student-role" class="text-4xl mx-2 text-indigo-700"></span> 組</p>
+            <div class="animate-pulse flex flex-col items-center bg-slate-50 p-6 rounded-2xl border border-slate-100 shadow-sm">
+              <i data-lucide="clock" class="w-10 h-10 text-indigo-400 mb-3"></i>
+              <p class="text-slate-600 font-bold text-lg">等待老師開始遊戲...</p>
+              <p class="text-slate-400 text-sm mt-2">請準備好你們的記憶力！</p>
+            </div>
+          </div>
+       </div>
+    </div>
+
+    <div id="screen-q1" class="hidden flex-1 flex-col bg-slate-50 overflow-hidden">
+       <div id="q1-manager" class="hidden flex-1 flex-col p-4 relative overflow-y-auto pb-24">
+          <div class="bg-white p-4 rounded-2xl shadow-sm mb-4 border border-slate-200 shrink-0">
+            <h2 class="font-black text-xl text-indigo-700 mb-1">Q1. 記憶大考驗</h2>
+            <p class="text-sm text-slate-500 font-medium">各組正在輸入 17 個指標...</p>
+          </div>
+          <div id="q1-manager-grid" class="grid grid-cols-2 gap-4 mb-6">
+             <!-- 動態進度條 -->
+          </div>
+          <div class="mt-auto pt-4">
+            <button id="btn-q1-next" class="w-full bg-indigo-600 text-white text-xl font-black py-4 rounded-xl shadow-lg active:scale-95 transition-all">結束 Q1，進入搶答環節</button>
+          </div>
+       </div>
+
+       <div id="q1-student" class="hidden flex-1 flex-col h-full overflow-hidden">
+          <div class="bg-white p-4 shadow-sm z-10 flex justify-between items-center border-b border-slate-200 shrink-0">
+            <div>
+              <h2 class="font-bold text-lg text-slate-800">Q1. 寫出所有指標</h2>
+              <p class="text-xs text-slate-500 font-bold mt-1">進度：<span id="q1-student-progress" class="text-indigo-600 text-sm ml-1">0 / 17</span></p>
+            </div>
+            <i data-lucide="volume-2" class="w-6 h-6 text-indigo-400 opacity-50"></i>
+          </div>
+          <div class="flex-1 overflow-y-auto p-4 bg-slate-50 pb-20">
+            <div id="q1-sdgs-grid" class="grid grid-cols-3 gap-3 pb-4">
+              <!-- 動態生成 SDGs 九宮格 -->
+            </div>
+          </div>
+          <div class="bg-white p-4 shadow-[0_-10px_15px_-3px_rgba(0,0,0,0.1)] z-10 border-t border-slate-100 shrink-0 relative">
+            <form id="q1-form" class="flex gap-2">
+              <input id="q1-input" type="text" placeholder="輸入關鍵字 (如: 氣候)" class="flex-1 border-2 border-slate-200 rounded-xl px-4 py-4 focus:outline-none focus:border-indigo-500 font-bold bg-slate-50 focus:bg-white transition-colors">
+              <button type="submit" class="bg-indigo-600 text-white px-8 py-4 rounded-xl font-bold active:scale-95 shadow-md text-lg hover:bg-indigo-700">送出</button>
+            </form>
+            <div id="q1-hint" class="hidden absolute -top-14 left-0 right-0 mx-auto w-max bg-red-600 text-white px-5 py-3 rounded-xl font-bold text-sm shadow-lg after:content-[''] after:absolute after:top-full after:left-1/2 after:-translate-x-1/2 after:border-[6px] after:border-transparent after:border-t-red-600">
+              無相符指標，或已解鎖！
+            </div>
+          </div>
+       </div>
+    </div>
+
+    <div id="screen-mcq" class="hidden flex-1 flex-col bg-slate-50 overflow-hidden">
+      <div id="mcq-score-bar" class="bg-slate-800 text-white p-3 flex justify-center gap-6 text-sm font-black shadow-md z-10 shrink-0">
+         <!-- 分數顯示 -->
+      </div>
+      
+      <div id="mcq-manager" class="hidden flex-1 flex-col overflow-y-auto pb-20">
+        <div class="p-4 bg-white shadow-sm border-b shrink-0">
+          <h2 id="mcq-manager-title" class="font-black text-xl text-indigo-700">Q2/6. 搶答題控制台</h2>
+        </div>
+        <div class="flex-1 p-5 flex flex-col">
+          <div class="bg-white p-6 rounded-3xl shadow-md border border-slate-200 flex-1 flex flex-col relative min-h-[250px] shrink-0">
+            <h3 id="mcq-manager-q" class="text-xl font-bold text-slate-800 mb-6 leading-relaxed"></h3>
+            <div id="mcq-manager-options" class="mt-auto space-y-3"></div>
+          </div>
+          <div id="mcq-manager-controls" class="mt-6 bg-white p-5 rounded-3xl shadow-md border border-slate-200 shrink-0">
+             <!-- 控制按鈕 -->
+          </div>
+        </div>
+      </div>
+
+      <div id="mcq-student" class="hidden flex-1 flex-col p-5 relative overflow-y-auto pb-20">
+        <div class="bg-white p-6 rounded-3xl shadow-md border border-slate-100 flex-1 flex flex-col relative overflow-hidden min-h-[200px] shrink-0">
+          <div class="absolute top-0 left-0 w-full h-2 bg-indigo-500"></div>
+          <div id="mcq-student-title" class="text-sm font-black text-indigo-400 mb-4 uppercase tracking-wider mt-2">Question</div>
+          <h2 id="mcq-student-q" class="text-2xl font-bold text-slate-800 leading-relaxed mb-6"></h2>
+          <div id="mcq-student-options" class="mt-auto space-y-3 animate-in hidden"></div>
+        </div>
+        <div id="mcq-student-interaction" class="mt-8 flex flex-col items-center justify-center min-h-[200px] shrink-0">
+           <!-- 搶答按鈕區 -->
+        </div>
+      </div>
+    </div>
+
+    <div id="screen-q7" class="hidden flex-1 flex-col bg-slate-50 overflow-hidden">
+       <div id="q7-manager" class="hidden flex-1 flex-col p-6 overflow-y-auto pb-20">
+         <h2 class="text-3xl font-black text-indigo-700 mb-2">Q7. 課程深耕提案</h2>
+         <p class="text-slate-500 mb-8 font-medium">各組需選出 4 個指標，系統將匯整成文字雲。</p>
+         <div id="q7-manager-status" class="space-y-4 flex-1"></div>
+         <button id="btn-q7-generate" class="mt-8 w-full text-white text-xl font-black py-5 rounded-2xl shadow-xl active:scale-95 transition-all bg-slate-400 shrink-0">強制產生文字雲</button>
+       </div>
+
+       <div id="q7-student" class="hidden flex-1 flex-col h-full overflow-hidden">
+         <div class="bg-white p-5 shadow-sm z-10 flex justify-between items-center border-b border-slate-100 shrink-0">
+            <div>
+              <h2 class="font-black text-xl text-indigo-700">Q7. 課程深耕提案</h2>
+              <p class="text-sm text-slate-500 mt-1 font-medium">請挑選 4 個適合國小的指標</p>
+            </div>
+            <div id="q7-student-count" class="font-black text-2xl bg-slate-100 px-4 py-2 rounded-xl text-indigo-600">0/4</div>
+         </div>
+         <div class="flex-1 overflow-y-auto p-4 pb-24">
+            <div id="q7-sdgs-list" class="grid grid-cols-2 gap-3 pb-6"></div>
+         </div>
+         <div id="q7-student-done" class="hidden bg-green-500 text-white p-4 text-center font-black text-lg shadow-[0_-10px_20px_-5px_rgba(34,197,94,0.3)] z-10 shrink-0">
+            ✅ 選擇完成！請等待老師產生文字雲
+         </div>
+       </div>
+
+       <div id="q7-cloud-view" class="hidden flex-1 flex-col bg-slate-900 text-white h-full overflow-y-auto pb-20">
+         <div class="p-8 text-center z-10 bg-gradient-to-b from-slate-900 to-transparent shrink-0">
+           <h2 class="text-3xl font-black text-indigo-300 mb-2 mt-4 drop-shadow-lg">適合國小深耕的指標</h2>
+           <p class="text-slate-400 font-medium tracking-widest">四組教師智慧提案匯整</p>
+         </div>
+         <div id="q7-cloud-container" class="flex-1 flex flex-wrap items-center justify-center p-8 content-center gap-6 relative overflow-hidden min-h-[300px]">
+           <div class="absolute inset-0 opacity-20 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-indigo-500 via-slate-900 to-slate-900"></div>
+           <!-- 文字雲 -->
+         </div>
+         <div id="q7-cloud-footer" class="p-6 z-10 bg-gradient-to-t from-slate-900 to-transparent shrink-0 hidden">
+           <button id="btn-go-end" class="w-full bg-indigo-600 text-white text-xl font-black py-5 rounded-2xl shadow-[0_0_30px_rgba(79,70,229,0.5)] hover:bg-indigo-500 active:scale-95 transition-all">公佈最終成績 🏆</button>
+         </div>
+       </div>
+    </div>
+
+    <div id="screen-end" class="hidden flex-1 flex-col items-center p-6 bg-gradient-to-t from-indigo-950 via-slate-900 to-slate-900 text-white overflow-y-auto pb-24">
+      <div class="absolute inset-0 opacity-30 bg-[url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MCIgaGVpZ2h0PSI0MCI+PGNpcmNsZSBjeD0iMjAiIGN5PSIyMCIgcj0iMiIgZmlsbD0iI2ZmZiIvPjwvc3ZnPg==')]"></div>
+      
+      <div class="w-full z-10 flex flex-col items-center mt-12 flex-1">
+        <div class="relative">
+          <i data-lucide="trophy" class="w-32 h-32 text-yellow-400 mb-8 animate-bounce drop-shadow-[0_0_30px_rgba(250,204,21,0.6)]"></i>
+          <div class="absolute top-0 left-0 w-full h-full bg-yellow-400 blur-3xl opacity-20 rounded-full"></div>
+        </div>
+        <h1 class="text-5xl font-black mb-12 text-transparent bg-clip-text bg-gradient-to-r from-yellow-300 via-yellow-400 to-yellow-600 drop-shadow-sm tracking-wide">榮耀時刻</h1>
+        <div id="end-leaderboard" class="w-full max-w-sm space-y-4"></div>
+      </div>
+      <div class="z-10 mt-10 w-full text-center space-y-4 shrink-0">
+        <p id="end-manager-text" class="hidden text-sm font-medium text-slate-400 bg-slate-800/50 py-3 rounded-full backdrop-blur-sm">遊戲結束。若要重新開始，請點擊上方離開並開新房間。</p>
+      </div>
+    </div>
+
+  </div>
+
+  <script type="module">
+    // --- 題庫與資料 ---
+    const SDGs = [
+      { id: 1, name: "終結貧窮", color: "#E5243B", keywords: ["貧窮", "終結貧窮", "消除貧窮"] },
+      { id: 2, name: "消除飢餓", color: "#DDA63A", keywords: ["飢餓", "消除飢餓", "終止飢餓"] },
+      { id: 3, name: "健康與福祉", color: "#4C9F38", keywords: ["健康", "福祉", "健康與福祉"] },
+      { id: 4, name: "優質教育", color: "#C5192D", keywords: ["教育", "優質教育"] },
+      { id: 5, name: "性別平權", color: "#FF3A21", keywords: ["性別", "平權", "性別平權", "性平等", "性別平等"] },
+      { id: 6, name: "淨水及衛生", color: "#26BDE2", keywords: ["淨水", "衛生", "水", "淨水及衛生"] },
+      { id: 7, name: "可負擔的潔淨能源", color: "#FCC30B", keywords: ["能源", "潔淨能源", "可負擔"] },
+      { id: 8, name: "尊嚴就業與經濟發展", color: "#A21942", keywords: ["就業", "經濟", "經濟發展", "尊嚴就業"] },
+      { id: 9, name: "產業新創與基礎建設", color: "#FD6925", keywords: ["產業", "新創", "基礎建設", "創新"] },
+      { id: 10, name: "減少不平等", color: "#DD1367", keywords: ["不平等", "減少不平等", "平等"] },
+      { id: 11, name: "永續城鄉", color: "#FD9D24", keywords: ["城鄉", "永續城鄉", "城市"] },
+      { id: 12, name: "責任消費及生產", color: "#BF8B2E", keywords: ["消費", "生產", "責任消費"] },
+      { id: 13, name: "氣候行動", color: "#3F7E44", keywords: ["氣候", "行動", "氣候行動", "氣候變遷"] },
+      { id: 14, name: "保育海洋生態", color: "#0A97D9", keywords: ["海洋", "海洋生態", "保育海洋"] },
+      { id: 15, name: "保育陸域生態", color: "#56C02B", keywords: ["陸域", "陸地", "陸域生態", "保育陸域"] },
+      { id: 16, name: "和平正義及健全制度", color: "#00689D", keywords: ["和平", "正義", "制度", "健全制度"] },
+      { id: 17, name: "多元夥伴關係", color: "#19486A", keywords: ["夥伴", "關係", "多元夥伴", "夥伴關係"] }
+    ];
+
+    const MCQs = [
+      { q: "為了確保有教無類、公平以及高品質的學習環境，並提倡終身學習，這屬於哪一個指標？", options: [SDGs[3], SDGs[0], SDGs[4], SDGs[8]], ans: 4 },
+      { q: "哪一個指標致力於「實現性別平權，並賦予婦女權力」？", options: [SDGs[9], SDGs[4], SDGs[15], SDGs[1]], ans: 5 },
+      { q: "為了應對氣候變遷及其嚴重的影響，我們應該採取緊急行動。這是指哪一個目標？", options: [SDGs[6], SDGs[11], SDGs[12], SDGs[14]], ans: 13 },
+      { q: "哪一個指標的重點是「保育及永續利用海洋與海洋資源」？", options: [SDGs[5], SDGs[13], SDGs[14], SDGs[10]], ans: 14 },
+      { q: "確保所有的人都可取得負擔得起、可靠的、永續的，以及現代的能源？", options: [SDGs[6], SDGs[8], SDGs[11], SDGs[12]], ans: 7 }
+    ];
+
+    const defaultRoomState = {
+      phase: 'waiting_room', 
+      joined_groups: { 1: null, 2: null, 3: null, 4: null }, // 存放專屬 ID
+      q1_unlocked: { 1: [], 2: [], 3: [], 4: [] },
+      mcq_index: 0,
+      mcq_status: 'waiting', 
+      mcq_buzzed_by: null,
+      scores: { 1: 0, 2: 0, 3: 0, 4: 0 },
+      q7_selections: { 1: [], 2: [], 3: [], 4: [] },
+      q7_show_cloud: false
+    };
+
+    // --- 音效管理 ---
+    const audioCache = {};
+    const loadAudio = () => {
+      audioCache.applause = new Audio('https://actions.google.com/sounds/v1/crowds/stadium_crowd_cheer_and_applause.ogg');
+      audioCache.buzzer = new Audio('https://actions.google.com/sounds/v1/alarms/beep_short.ogg');
+      audioCache.success = new Audio('https://actions.google.com/sounds/v1/cartoon/clown_horn.ogg');
+      audioCache.fail = new Audio('https://actions.google.com/sounds/v1/cartoon/slip_twang.ogg');
+    };
+    const playSnd = (type) => { 
+      if(audioCache[type]) { 
+        audioCache[type].currentTime = 0; 
+        audioCache[type].play().catch(e => {}); 
+      } 
+    };
+
+    // --- 全域狀態與 P2P 物件 ---
+    let state = {
+      role: null, 
+      roomCode: null,
+      roomData: JSON.parse(JSON.stringify(defaultRoomState)),
+      baseUrl: window.location.href.split('?')[0],
+      lastPhase: null,
+      myClientId: Math.random().toString(36).substring(2, 10) // 學生專屬辨識碼
+    };
+
+    let peer = null;
+    let connections = {}; // 老師端: 記錄各組的專屬連線
+    let allConnections = []; // 老師端: 記錄包含大廳內所有的人，以便廣播
+    let hostConnection = null; // 學生端: 與老師的連線
+
+    // --- DOM 工具 ---
+    const $ = id => document.getElementById(id);
+    const hide = id => { const el = $(id); if(el) { el.classList.add('hidden'); el.classList.remove('flex'); } };
+    const show = (id, display='flex') => { const el = $(id); if(el) { el.classList.remove('hidden'); el.classList.add(display); } };
+    
+    const showError = (msg) => {
+      $('error-msg').innerText = msg;
+      show('error-toast');
+      setTimeout(() => hide('error-toast'), 4000);
+    };
+
+    const safeUpdateURL = (code) => {
+      try {
+        if(code) window.history.replaceState({}, '', `${state.baseUrl}?room=${code}`);
+        else window.history.replaceState({}, '', state.baseUrl);
+      } catch (e) {}
+    };
+
+    // --- P2P 核心邏輯 (PeerJS) ---
+    
+    const generateRoomCode = () => {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 4; i++) code += chars.charAt(Math.floor(Math.random() * chars.length));
+      return code;
+    };
+
+    // 老師 (主機) 建立連線
+    const createRoom = () => {
+      playSnd('buzzer');
+      hide('screen-home'); show('screen-loading');
+      $('loading-text').innerText = "建立教室中...";
+      
+      const code = generateRoomCode();
+      const peerId = 'sdgs-game-' + code; 
+      
+      peer = new Peer(peerId);
+      
+      peer.on('open', (id) => {
+        state.roomCode = code;
+        state.role = 'manager';
+        safeUpdateURL(code);
+        updateUI();
+      });
+
+      peer.on('connection', (conn) => {
+        allConnections.push(conn); // 追蹤所有連線，即使還沒選組
+
+        conn.on('data', (data) => {
+          handleIncomingData(data, conn);
+        });
+        conn.on('close', () => {
+           allConnections = allConnections.filter(c => c !== conn);
+           for (let g in connections) {
+             if(connections[g] === conn) {
+               delete connections[g];
+               state.roomData.joined_groups[g] = null; // 釋放該組別
+               broadcastState();
+               updateUI();
+             }
+           }
+        });
+      });
+
+      peer.on('error', (err) => {
+        console.error(err);
+        showError("建立房間失敗，請確認網路或重新整理。");
+        leaveRoom();
+      });
+    };
+
+    // 學生加入連線
+    const joinRoom = (code) => {
+      const uCode = code.toUpperCase();
+      hide('screen-home'); show('screen-loading');
+      $('loading-text').innerText = "尋找教室中...";
+      
+      peer = new Peer(); 
+      
+      peer.on('open', (id) => {
+        const hostId = 'sdgs-game-' + uCode;
+        hostConnection = peer.connect(hostId, { reliable: true });
+        
+        hostConnection.on('open', () => {
+          state.roomCode = uCode;
+          state.role = 'selecting_group';
+          safeUpdateURL(uCode);
+          show('conn-status');
+          playSnd('buzzer');
+          hostConnection.send({ type: 'REQ_STATE' });
+        });
+
+        // 🌟 接收老師傳來的任何資料
+        hostConnection.on('data', (data) => {
+          if (data.type === 'SYNC_STATE') {
+            state.roomData = data.state;
+            
+            // 如果已經被踢出組別，自動退回大廳
+            if (typeof state.role === 'number') {
+               const occupant = state.roomData.joined_groups[state.role];
+               // 只有當該位置被"別人"佔走時才踢出 (如果為 null 代表老師還沒處理，先不踢)
+               if (occupant && occupant !== state.myClientId) {
+                  showError("太慢了！該組別已被選走");
+                  state.role = 'selecting_group';
+               }
+            }
+            updateUI();
+          } 
+          else if (data.type === 'JOIN_FAIL') {
+            showError("該組別已被選走");
+            state.role = 'selecting_group';
+            updateUI();
+          }
+        });
+
+        hostConnection.on('close', () => {
+          showError("與老師失去連線，請重新加入");
+          leaveRoom();
+        });
+      });
+
+      peer.on('error', (err) => {
+        console.error(err);
+        showError("無法連線，請確認老師的畫面是否仍在開啟狀態。");
+        leaveRoom();
+      });
+    };
+
+    // 老師處理收到學生的資料
+    const handleIncomingData = (data, conn) => {
+      if (data.type === 'REQ_STATE') {
+        conn.send({ type: 'SYNC_STATE', state: state.roomData });
+      } 
+      else if (data.type === 'JOIN_GROUP') {
+        const g = data.group;
+        // 如果該組沒人，或者是同一個人重新發送請求
+        if (!state.roomData.joined_groups[g] || state.roomData.joined_groups[g] === data.clientId) {
+          state.roomData.joined_groups[g] = data.clientId; 
+          connections[g] = conn; 
+          broadcastState(); // 廣播給包含大廳的所有人，更新按鈕顏色
+          updateUI();
+        } else {
+          conn.send({ type: 'JOIN_FAIL' }); // 明確通知失敗
+        }
+      }
+      else if (data.type === 'ACTION') {
+        applyActionToState(data.action);
+        broadcastState();
+        updateUI();
+      }
+    };
+
+    // 老師廣播最新狀態給所有連線中的人
+    const broadcastState = () => {
+      allConnections.forEach(c => {
+        if (c.open) c.send({ type: 'SYNC_STATE', state: state.roomData });
+      });
+    };
+
+    // 動作發送器 (老師直接執行，學生傳給老師)
+    const dispatchAction = (action) => {
+      if (state.role === 'manager') {
+        applyActionToState(action);
+        broadcastState();
+        updateUI();
+      } else if (hostConnection) {
+        hostConnection.send({ type: 'ACTION', action: action });
+      }
+    };
+
+    // 解析並變更遊戲狀態
+    const applyActionToState = (action) => {
+      const rd = state.roomData;
+      switch(action.type) {
+        case 'PHASE': rd.phase = action.val; break;
+        case 'Q1_UNLOCK': rd.q1_unlocked[action.group].push(action.id); break;
+        case 'MCQ_STATUS': 
+          rd.mcq_status = action.status; 
+          if(action.buzzed_by !== undefined) rd.mcq_buzzed_by = action.buzzed_by;
+          break;
+        case 'MCQ_NEXT':
+          if (rd.mcq_index < MCQs.length - 1) {
+            rd.mcq_index++; rd.mcq_status = 'waiting'; rd.mcq_buzzed_by = null;
+          } else {
+            rd.phase = 'q7';
+          }
+          break;
+        case 'SCORE_ADD':
+          rd.scores[action.group] += action.points;
+          break;
+        case 'Q7_TOGGLE':
+          let sels = rd.q7_selections[action.group];
+          if(sels.includes(action.id)) {
+            rd.q7_selections[action.group] = sels.filter(x => x !== action.id);
+          } else if(sels.length < 4) {
+            rd.q7_selections[action.group].push(action.id);
+          }
+          break;
+        case 'Q7_CLOUD': rd.q7_show_cloud = true; break;
+      }
+    };
+
+    // 離開遊戲
+    const leaveRoom = () => {
+      if (peer) { peer.destroy(); peer = null; }
+      allConnections = [];
+      connections = {}; 
+      hostConnection = null;
+      state.role = null; 
+      state.roomCode = null; 
+      state.roomData = JSON.parse(JSON.stringify(defaultRoomState));
+      hide('conn-status');
+      safeUpdateURL(null);
+      updateUI();
+    };
+
+    // --- 主視圖更新 ---
+    const updateUI = () => {
+      ['screen-loading', 'screen-home', 'screen-select-group', 'screen-waiting', 'screen-q1', 'screen-mcq', 'screen-q7', 'screen-end'].forEach(hide);
+      
+      if (!state.roomCode || !state.role) {
+        show('screen-home'); hide('top-bar'); return;
+      }
+      
+      if (state.role === 'selecting_group') {
+        show('screen-select-group'); hide('top-bar');
+        renderSelectGroup();
+        return;
+      }
+
+      show('top-bar');
+      $('top-room-code').innerText = state.roomCode;
+      $('top-role-text').innerText = state.role === 'manager' ? '老師控制台' : `第 ${state.role} 組`;
+      $('top-icon').setAttribute('data-lucide', state.role === 'manager' ? 'monitor-play' : 'users');
+      show('btn-restart');
+
+      const p = state.roomData.phase;
+      
+      if(p === 'end' && state.lastPhase !== 'end') playSnd('applause');
+      state.lastPhase = p;
+
+      show(`screen-${p.split('_')[0]}`);
+
+      if (p === 'waiting_room') renderWaitingRoom();
+      else if (p === 'q1') renderQ1();
+      else if (p === 'mcq') renderMCQ();
+      else if (p === 'q7') renderQ7();
+      else if (p === 'end') renderEnd();
+
+      lucide.createIcons();
+    };
+
+    // --- 各階段渲染 ---
+    const renderSelectGroup = () => {
+      $('select-group-room').innerText = state.roomCode;
+      let html = '';
+      [1,2,3,4].forEach(g => {
+        const taken = !!state.roomData.joined_groups[g];
+        const colors = ['bg-blue-500 hover:bg-blue-600','bg-red-500 hover:bg-red-600','bg-green-500 hover:bg-green-600','bg-yellow-500 hover:bg-yellow-600'];
+        const cls = taken ? 'bg-slate-300 opacity-60 cursor-not-allowed' : `${colors[g-1]} active:scale-95`;
+        html += `<button onclick="window.selectGroup(${g})" class="py-8 rounded-2xl font-black text-white shadow-md transition-all text-2xl relative overflow-hidden ${cls}" ${taken?'disabled':''}>
+          第 ${g} 組
+          ${taken ? '<div class="absolute inset-0 bg-black/20 flex flex-col items-center justify-center text-sm font-bold backdrop-blur-[1px]"><i data-lucide="check-circle-2" class="w-6 h-6 mb-1"></i> 已被選走</div>' : ''}
+        </button>`;
+      });
+      $('group-buttons-container').innerHTML = html;
+      lucide.createIcons();
+    };
+    
+    // 🌟 樂觀 UI 更新：點擊瞬間進入等待室！
+    window.selectGroup = (g) => {
+      if(state.roomData.joined_groups[g]) return;
+      
+      // 1. 直接切換畫面，不再顯示「載入中」
+      state.role = g;
+      updateUI();
+      
+      // 2. 在背景送出加入請求給老師
+      if (hostConnection && hostConnection.open) {
+          hostConnection.send({ type: 'JOIN_GROUP', group: g, clientId: state.myClientId });
+      } else {
+          showError("網路不穩定，請重新整理");
+          leaveRoom();
+      }
+    };
+
+    const renderWaitingRoom = () => {
+      const rd = state.roomData;
+      if(state.role === 'manager') {
+        show('waiting-manager'); hide('waiting-student');
+        $('waiting-room-code-display').innerText = state.roomCode;
+        $('waiting-qrcode').src = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(state.baseUrl+'?room='+state.roomCode)}`;
+        let c = 0, html = '';
+        [1,2,3,4].forEach(g => {
+          const isJoined = !!rd.joined_groups[g];
+          if(isJoined) c++;
+          html += `<div class="p-4 rounded-xl flex items-center justify-between font-bold text-sm border-2 transition-colors ${isJoined ? 'border-green-500 bg-green-50 text-green-700 shadow-sm' : 'border-slate-200 bg-slate-100 text-slate-400'}">
+            第 ${g} 組 ${isJoined ? '<i data-lucide="check-circle-2" class="w-6 h-6 text-green-500"></i>' : '<i data-lucide="clock" class="w-6 h-6 opacity-40"></i>'}
+          </div>`;
+        });
+        $('waiting-status-text').innerText = `連線狀況 (${c}/4 組)`;
+        $('waiting-groups-grid').innerHTML = html;
+      } else {
+        hide('waiting-manager'); show('waiting-student');
+        $('waiting-student-role').innerText = state.role;
+      }
+      lucide.createIcons();
+    };
+
+    const renderQ1 = () => {
+      const rd = state.roomData;
+      if(state.role === 'manager') {
+        show('q1-manager'); hide('q1-student');
+        let html = '';
+        [1,2,3,4].forEach(g => {
+          const count = rd.q1_unlocked[g]?.length || 0;
+          const p = (count/17)*100;
+          html += `<div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
+            <div class="font-black text-lg mb-2 text-slate-700 flex justify-between">第 ${g} 組 ${count===17?'<i data-lucide="check-circle-2" class="w-6 h-6 text-green-500"></i>':''}</div>
+            <div class="flex justify-between text-sm mb-1 font-bold"><span class="text-indigo-600">${count}/17</span><span class="text-slate-400">${Math.round(p)}%</span></div>
+            <div class="w-full bg-slate-100 rounded-full h-3 shadow-inner"><div class="bg-gradient-to-r from-indigo-500 to-indigo-600 h-3 rounded-full transition-all duration-500" style="width:${p}%"></div></div>
+          </div>`;
+        });
+        $('q1-manager-grid').innerHTML = html;
+      } else {
+        hide('q1-manager'); show('q1-student');
+        const unl = rd.q1_unlocked[state.role] || [];
+        $('q1-student-progress').innerText = `${unl.length} / 17`;
+        let html = '';
+        SDGs.forEach(s => {
+          const isU = unl.includes(s.id);
+          html += `<div class="aspect-square rounded-2xl flex flex-col items-center justify-center p-2 text-center transition-all duration-500 shadow-sm ${isU ? 'scale-100 opacity-100 text-white ring-2 ring-white/50' : 'scale-95 opacity-50 bg-slate-200 text-slate-400'}" style="background-color: ${isU ? s.color : ''}">
+            <div class="text-3xl font-black mb-1 opacity-90">${s.id}</div>
+            ${isU ? `<div class="text-[11px] font-bold leading-tight drop-shadow-md px-1">${s.name}</div>` : '<div class="text-2xl">?</div>'}
+          </div>`;
+        });
+        $('q1-sdgs-grid').innerHTML = html;
+      }
+      lucide.createIcons();
+    };
+
+    const renderMCQ = () => {
+      const rd = state.roomData;
+      const q = MCQs[rd.mcq_index];
+      
+      let sbHtml = '';
+      [1,2,3,4].forEach(g => {
+        const colors = ['blue','red','green','yellow'];
+        sbHtml += `<span class="text-${colors[g-1]}-400 drop-shadow">G${g}: ${rd.scores[g]}</span>`;
+      });
+      $('mcq-score-bar').innerHTML = sbHtml;
+
+      if(state.role === 'manager') {
+        show('mcq-manager'); hide('mcq-student');
+        $('mcq-manager-title').innerText = `Q${rd.mcq_index+2}/6. 搶答題控制台`;
+        $('mcq-manager-q').innerText = q.q;
+        let optHtml = '';
+        q.options.forEach(o => {
+          optHtml += `<div class="p-4 rounded-xl font-bold text-white shadow-sm flex items-center gap-3 ${o.id === q.ans ? 'ring-4 ring-green-400 scale-[1.02]' : 'opacity-60'}" style="background-color:${o.color}">
+            ${o.id === q.ans ? '<i data-lucide="check-circle-2" class="w-6 h-6"></i> ' : ''}${o.name}
+          </div>`;
+        });
+        $('mcq-manager-options').innerHTML = optHtml;
+
+        let ctrlHtml = '';
+        if(rd.mcq_status === 'waiting') {
+          ctrlHtml = `<button onclick="window.dispatchAction({type:'MCQ_STATUS', status:'countdown'})" class="w-full bg-green-500 text-white font-black py-4 rounded-xl shadow-lg active:scale-95 text-xl animate-pulse hover:bg-green-600 transition-colors">▶ 開放搶答</button>`;
+        } else if(rd.mcq_status === 'countdown') {
+          ctrlHtml = `<div class="text-center font-black text-indigo-600 text-2xl py-4 animate-pulse flex items-center justify-center gap-2"><i data-lucide="clock" class="w-8 h-8 animate-spin-slow"></i> 學生搶答中...</div>`;
+        } else if(rd.mcq_status === 'buzzed') {
+          ctrlHtml = `<div class="text-center animate-in"><div class="text-3xl font-black text-red-600 mb-6 drop-shadow-sm">🚨 第 ${rd.mcq_buzzed_by} 組 搶到了！</div>
+            <div class="flex gap-4">
+              <button onclick="window.mcqCorrect()" class="flex-1 bg-green-500 text-white font-black text-lg py-4 rounded-xl active:scale-95 shadow-lg hover:bg-green-600">答對 (+20)</button>
+              <button onclick="window.mcqWrong()" class="flex-1 bg-red-500 text-white font-black text-lg py-4 rounded-xl active:scale-95 shadow-lg hover:bg-red-600">答錯 (繼續搶)</button>
+            </div></div>`;
+        }
+        ctrlHtml += `<div class="mt-6 pt-4 border-t border-slate-100 text-center"><button onclick="window.dispatchAction({type:'MCQ_NEXT'})" class="text-slate-400 hover:text-indigo-500 text-sm font-bold transition-colors">跳過此題 / 強制進入下一階段 ⏭</button></div>`;
+        $('mcq-manager-controls').innerHTML = ctrlHtml;
+      } else {
+        hide('mcq-manager'); show('mcq-student');
+        $('mcq-student-title').innerText = `Question ${rd.mcq_index+2}/6`;
+        $('mcq-student-q').innerText = q.q;
+        
+        const optEl = $('mcq-student-options');
+        if(rd.mcq_status === 'buzzed') {
+          optEl.classList.remove('hidden');
+          let optH = '';
+          q.options.forEach(o => { optH += `<div class="p-4 rounded-xl text-white font-bold text-center shadow opacity-90 text-lg" style="background-color:${o.color}">${o.name}</div>`; });
+          optEl.innerHTML = optH;
+        } else { optEl.classList.add('hidden'); }
+
+        const interEl = $('mcq-student-interaction');
+        if(rd.mcq_status === 'waiting') {
+          interEl.innerHTML = `<div class="bg-slate-200 text-slate-500 font-bold text-lg px-6 py-4 rounded-full flex items-center gap-3 shadow-inner"><i data-lucide="clock" class="w-6 h-6 animate-spin-slow"></i> 等待老師開放...</div>`;
+        } else if(rd.mcq_status === 'countdown') {
+          interEl.innerHTML = `<button onclick="window.dispatchAction({type:'MCQ_STATUS', status:'buzzed', buzzed_by:${state.role}}); window.playSnd('buzzer')" class="w-48 h-48 rounded-full bg-gradient-to-b from-red-400 to-red-600 border-[12px] border-red-700 shadow-[0_15px_30px_rgba(239,68,68,0.6)] flex items-center justify-center active:scale-90 active:translate-y-4 transition-all"><span class="text-white font-black text-5xl drop-shadow-lg tracking-widest">搶答</span></button>`;
+        } else if(rd.mcq_status === 'buzzed') {
+          if(rd.mcq_buzzed_by === state.role) {
+            interEl.innerHTML = `<div class="bg-green-100 border-2 border-green-400 p-6 rounded-2xl animate-bounce shadow-lg w-full text-center"><div class="text-3xl font-black text-green-600 mb-2">🎉 搶到了！</div><div class="text-green-700 font-bold">請大聲向老師說出答案！</div></div>`;
+          } else {
+            interEl.innerHTML = `<div class="bg-red-50 p-6 rounded-2xl border-2 border-red-200 w-full text-center"><div class="text-2xl font-black text-red-600">🚨 第 ${rd.mcq_buzzed_by} 組搶答中</div></div>`;
+          }
+        }
+      }
+      lucide.createIcons();
+    };
+    
+    window.mcqCorrect = () => {
+      playSnd('success');
+      dispatchAction({ type: 'SCORE_ADD', group: state.roomData.mcq_buzzed_by, points: 20 });
+      dispatchAction({ type: 'MCQ_NEXT' });
+    };
+    window.mcqWrong = () => { 
+      playSnd('fail'); 
+      dispatchAction({ type: 'MCQ_STATUS', status: 'countdown' });
+    };
+
+    const renderQ7 = () => {
+      const rd = state.roomData;
+      if(rd.q7_show_cloud) {
+        hide('q7-manager'); hide('q7-student'); show('q7-cloud-view');
+        const counts = {};
+        [1,2,3,4].forEach(g => { (rd.q7_selections[g]||[]).forEach(id => counts[id] = (counts[id]||0)+1); });
+        const data = Object.entries(counts).map(([id,c]) => ({...SDGs.find(s=>s.id==id), count:c})).sort((a,b)=>b.count-a.count);
+        let cloudHtml = '';
+        data.forEach((item, i) => {
+          const sz = 1.2 + (item.count * 0.8);
+          cloudHtml += `<div class="cloud-word font-black text-center animate-in z-10" style="font-size:${sz}rem; color:${item.color}; text-shadow:0 8px 16px rgba(0,0,0,0.6); animation-delay:${i*150}ms">
+            ${item.name} <span class="text-sm align-top ml-1 opacity-90 bg-white/20 rounded-full px-2 py-0.5 backdrop-blur-sm shadow-inner">${item.count}</span>
+          </div>`;
+        });
+        $('q7-cloud-container').innerHTML = cloudHtml;
+        if(state.role === 'manager') show('q7-cloud-footer');
+      } else {
+        hide('q7-cloud-view');
+        if(state.role === 'manager') {
+          show('q7-manager'); hide('q7-student');
+          let rCount = 0, html = '';
+          [1,2,3,4].forEach(g => {
+            const c = rd.q7_selections[g]?.length || 0;
+            if(c===4) rCount++;
+            html += `<div class="p-5 rounded-2xl shadow-sm border-2 transition-all flex justify-between items-center ${c===4 ? 'bg-green-50 border-green-400' : 'bg-white border-slate-200'}">
+              <span class="font-black text-xl text-slate-700">第 ${g} 組</span>
+              ${c===4 ? '<span class="text-green-600 font-black flex items-center gap-2 bg-green-100 px-4 py-2 rounded-lg"><i data-lucide="check-circle-2" class="w-6 h-6"></i> 已完成</span>' : `<span class="text-orange-500 font-bold bg-orange-50 px-4 py-2 rounded-lg">${c} / 4 挑選中</span>`}
+            </div>`;
+          });
+          $('q7-manager-status').innerHTML = html;
+          const btn = $('btn-q7-generate');
+          if(rCount===4) { btn.innerText = '產生統整文字雲'; btn.className = "mt-8 w-full text-white text-xl font-black py-5 rounded-2xl shadow-xl active:scale-95 transition-all bg-indigo-600 hover:bg-indigo-700 animate-bounce shrink-0"; }
+          else { btn.innerText = '強制產生文字雲'; btn.className = "mt-8 w-full text-white text-xl font-black py-5 rounded-2xl shadow-xl active:scale-95 transition-all bg-slate-400 hover:bg-slate-500 shrink-0"; }
+        } else {
+          hide('q7-manager'); show('q7-student');
+          const mySels = rd.q7_selections[state.role] || [];
+          $('q7-student-count').innerText = `${mySels.length}/4`;
+          if(mySels.length===4) show('q7-student-done'); else hide('q7-student-done');
+          let html = '';
+          SDGs.forEach(s => {
+            const sel = mySels.includes(s.id);
+            const dis = !sel && mySels.length>=4;
+            html += `<button onclick="window.dispatchAction({type:'Q7_TOGGLE', id:${s.id}, group:${state.role}})" class="relative p-4 rounded-2xl border-2 text-left transition-all duration-200 flex items-center gap-3 ${sel?'border-indigo-500 bg-indigo-50 shadow-md ring-2 ring-indigo-200/50':'border-slate-200 bg-white hover:border-indigo-300'} ${dis?'opacity-40 grayscale cursor-not-allowed':''}" ${dis?'disabled':''}>
+              <div class="w-10 h-10 rounded-xl flex items-center justify-center text-white font-black text-lg shrink-0 shadow-sm" style="background-color:${s.color}">${s.id}</div>
+              <div class="text-sm font-bold leading-tight ${sel?'text-indigo-900':'text-slate-700'}">${s.name}</div>
+              ${sel?'<i data-lucide="check-circle-2" class="absolute top-2 right-2 w-5 h-5 text-indigo-600"></i>':''}
+            </button>`;
+          });
+          $('q7-sdgs-list').innerHTML = html;
+        }
+      }
+      lucide.createIcons();
+    };
+
+    const renderEnd = () => {
+      const rd = state.roomData;
+      const sorted = Object.keys(rd.scores).map(g => ({group:g, score:rd.scores[g]})).sort((a,b)=>b.score-a.score);
+      let html = '';
+      sorted.forEach((item, i) => {
+        html += `<div class="flex items-center justify-between p-5 rounded-2xl shadow-xl border backdrop-blur-md transition-all ${i===0 ? 'bg-gradient-to-r from-yellow-500/30 to-yellow-600/50 border-yellow-400/50 scale-110 z-10 my-6' : 'bg-white/5 border-white/10'} ${state.role == item.group ? 'ring-4 ring-indigo-400 bg-white/15' : ''}">
+          <div class="flex items-center gap-5">
+            <div class="w-12 h-12 rounded-full flex items-center justify-center font-black text-2xl shadow-inner ${i===0 ? 'bg-gradient-to-br from-yellow-300 to-yellow-500 text-yellow-900' : 'bg-slate-700 text-slate-300'}">${i+1}</div>
+            <div class="font-bold text-2xl tracking-wider">第 ${item.group} 組 ${state.role == item.group ? '<span class="text-sm text-indigo-300 ml-2">(你們)</span>':''}</div>
+          </div>
+          <div class="text-3xl font-black text-indigo-200 drop-shadow-md">${item.score} <span class="text-lg font-bold text-slate-400 ml-1">分</span></div>
+        </div>`;
+      });
+      $('end-leaderboard').innerHTML = html;
+      if(state.role === 'manager') { show('end-manager-text'); }
+    };
+
+    // --- 事件綁定 ---
+    $('btn-create-room').onclick = createRoom;
+    $('input-room-code').oninput = (e) => {
+      $('btn-join-room').disabled = e.target.value.length !== 4;
+      if(e.target.value.length === 4) $('btn-join-room').classList.replace('bg-slate-300', 'bg-indigo-600');
+      else $('btn-join-room').classList.replace('bg-indigo-600', 'bg-slate-300');
+    };
+    $('btn-join-room').onclick = () => joinRoom($('input-room-code').value);
+    
+    document.querySelectorAll('.btn-leave').forEach(btn => btn.onclick = leaveRoom);
+    $('btn-restart').onclick = () => {
+      if(confirm('確定要離開嗎？')) leaveRoom();
+    };
+    
+    $('btn-start-game').onclick = () => dispatchAction({ type: 'PHASE', val: 'q1' });
+    
+    // Q1 提交
+    $('q1-form').onsubmit = (e) => {
+      e.preventDefault();
+      const txt = $('q1-input').value.trim();
+      if(!txt) return;
+      const myUnl = state.roomData.q1_unlocked[state.role] || [];
+      let found = null;
+      SDGs.forEach(s => { if(!myUnl.includes(s.id) && s.keywords.some(k => txt.includes(k))) found = s.id; });
+      if(found) {
+        playSnd('applause');
+        $('q1-input').value = "";
+        hide('q1-hint');
+        dispatchAction({ type: 'Q1_UNLOCK', id: found, group: state.role });
+      } else {
+        show('q1-hint'); setTimeout(()=>hide('q1-hint'), 2000);
+      }
+    };
+
+    $('btn-q1-next').onclick = () => dispatchAction({ type: 'PHASE', val: 'mcq' });
+    $('btn-q7-generate').onclick = () => dispatchAction({ type: 'Q7_CLOUD' });
+    $('btn-go-end').onclick = () => dispatchAction({ type: 'PHASE', val: 'end' });
+
+    window.dispatchAction = dispatchAction;
+
+    // --- 初始化 App ---
+    loadAudio();
+    lucide.createIcons();
+    updateUI(); 
+
+    // 解析網址參數自動連線
+    setTimeout(() => {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const rm = params.get('room');
+        if(rm && !state.roomCode) joinRoom(rm);
+      } catch (e) {}
+    }, 500);
+
+  </script>
+</body>
+</html>
